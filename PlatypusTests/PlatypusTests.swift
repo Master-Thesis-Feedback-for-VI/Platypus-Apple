@@ -53,7 +53,7 @@ struct PlatypusTests {
         let boundary = detection(0.5)
         let far = detection(2)
         let veryFar = detection(1000)
-        let car = detection(3, type: .car)
+        let car = detection(3, type: .vehicle)
         let detections = PlatyDetections(inner: [near, boundary, far, veryFar, car])
         var settings = ProfileDetectionSettings.defaults()
         #expect(detections.filteredForFeedback(settings: settings, channel: .sound).inner == detections.inner)
@@ -198,7 +198,7 @@ struct PlatypusTests {
         let added = ProfileSettings(name: "TTS")
         added.setLocation(.inside, enabled: true)
         var inside = added.settings[.inside]!
-        inside.detectionSettings[.car]!.sound = .tts(TtsSetting(volume: 0.5))
+        inside.detectionSettings[.vehicle]!.sound = .tts(TtsSetting(volume: 0.5))
         added.settings[.inside] = inside
         context.insert(added)
         try context.save()
@@ -208,7 +208,7 @@ struct PlatypusTests {
         #expect(manager.settings(for: .inside)?.profileID == added.persistentModelID)
         #expect(
             manager.settings(for: .inside)?.settings
-                .detectionSettings[.car]?.sound
+                .detectionSettings[.vehicle]?.sound
                 == .tts(TtsSetting(volume: 0.5))
         )
 
@@ -235,7 +235,7 @@ struct PlatypusTests {
         #expect(profile.settings.isEmpty)
 
         var defaults = profile.defaultSettings
-        defaults.detectionSettings[.car]!.sound = .tts(TtsSetting(volume: 0.5))
+        defaults.detectionSettings[.vehicle]!.sound = .tts(TtsSetting(volume: 0.5))
         profile.defaultSettings = defaults
         #expect(manager.settings(for: .forest)?.settings == defaults)
         #expect(manager.settings(for: .inside)?.settings == defaults)
@@ -243,7 +243,7 @@ struct PlatypusTests {
         profile.setLocation(.forest, enabled: true)
         #expect(profile.settings[.forest] == defaults)
         var override = profile.settings[.forest]!
-        override.detectionSettings[.car]!.sound = .earcon(EarconSetting(volume: 0.5))
+        override.detectionSettings[.vehicle]!.sound = .earcon(EarconSetting(volume: 0.5))
         var overrides = profile.settings
         overrides[.forest] = override
         profile.settings = overrides

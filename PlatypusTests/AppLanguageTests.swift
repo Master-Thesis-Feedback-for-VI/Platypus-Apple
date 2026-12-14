@@ -125,7 +125,7 @@ struct AppLanguageTests {
     @Test func translatesSpokenDetectionNames() {
         let translations: [PlatyDetectionType: String] = [
             .person: "Person",
-            .car: "Auto",
+            .vehicle: "Fahrzeug",
             .cyclist: "Radfahrer",
             .bicycle: "Fahrrad",
             .bench: "Bank",
@@ -137,7 +137,7 @@ struct AppLanguageTests {
     }
 
     @Test func localizationDoesNotChangePersistedIdentifiers() {
-        #expect(PlatyDetectionType.car.rawValue == "car")
+        #expect(PlatyDetectionType.vehicle.rawValue == "vehicle")
         #expect(PlatyLocationTag.outside.rawValue == "Outside")
     }
 }

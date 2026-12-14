@@ -611,13 +611,31 @@ fileprivate struct FfiConverterDuration: FfiConverterRustBuffer {
 
 
 
+/**
+ * Owned depth array and original image dimensions.
+ *
+ * The supported YOLO depth models report meters. This type passes values
+ * through from the model without further calibration.
+ */
 public protocol DepthMapProtocol: AnyObject, Sendable {
     
+    /**
+     * Return depth at pixel `(x, y)`, or `None` outside the stored array.
+     */
     func depthAt(x: UInt32, y: UInt32)  -> Float?
     
+    /**
+     * Return the original image dimensions reported by the backend.
+     */
     func shape()  -> ImageDim
     
 }
+/**
+ * Owned depth array and original image dimensions.
+ *
+ * The supported YOLO depth models report meters. This type passes values
+ * through from the model without further calibration.
+ */
 open class DepthMap: DepthMapProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -671,6 +689,9 @@ open class DepthMap: DepthMapProtocol, @unchecked Sendable {
     
 
     
+    /**
+     * Return depth at pixel `(x, y)`, or `None` outside the stored array.
+     */
 open func depthAt(x: UInt32, y: UInt32) -> Float?  {
     return try!  FfiConverterOptionFloat.lift(try! rustCall() {
         uniffiCallStatus in
@@ -682,6 +703,9 @@ open func depthAt(x: UInt32, y: UInt32) -> Float?  {
 })
 }
     
+    /**
+     * Return the original image dimensions reported by the backend.
+     */
 open func shape() -> ImageDim  {
     return try!  FfiConverterTypeImageDim_lift(try! rustCall() {
         uniffiCallStatus in
@@ -741,9 +765,25 @@ public func FfiConverterTypeDepthMap_lower(_ value: DepthMap) -> UInt64 {
 
 
 
+/**
+ * A frame path and its recording-relative offset, with automatic file cleanup.
+ *
+ * Dropping this object attempts to delete the file unless [`Self::should_drop`]
+ * is `false`. Clones copy both the path and cleanup flag; they do not coordinate
+ * ownership, so dropping any clone with cleanup enabled can delete the file.
+ * Access the path through `AsRef<Path>`.
+ */
 public protocol FramePathProtocol: AnyObject, Sendable {
     
 }
+/**
+ * A frame path and its recording-relative offset, with automatic file cleanup.
+ *
+ * Dropping this object attempts to delete the file unless [`Self::should_drop`]
+ * is `false`. Clones copy both the path and cleanup flag; they do not coordinate
+ * ownership, so dropping any clone with cleanup enabled can delete the file.
+ * Access the path through `AsRef<Path>`.
+ */
 open class FramePath: FramePathProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -784,10 +824,13 @@ open class FramePath: FramePathProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_image_flow_fn_clone_framepath(self.handle, $0) }
     }
     /**
-     * TODO
+     * Wrap a path with a standard-library duration, enabling deletion on drop.
+     *
+     * Does not create or validate the file. The path may refer to an existing
+     * caller-owned file, so disable cleanup to preserve it.
      *
      * # Panics
-     * TODO
+     * Panics if `offset` cannot be represented by `chrono::Duration`.
      */
 public convenience init(offset: TimeInterval, path: String) {
     let handle =
@@ -863,19 +906,45 @@ public func FfiConverterTypeFramePath_lower(_ value: FramePath) -> UInt64 {
 
 
 
+/**
+ * Location tags and depth-enriched object detections for a single image.
+ *
+ * Rust callers can access and mutate [`Self::location_tags`] and
+ * [`Self::image_detections`] directly. The accessor methods return clones.
+ * Use [`Self::save_as_json`] to write one evaluation.
+ */
 public protocol ImageFlowEvaluationProtocol: AnyObject, Sendable {
     
+    /**
+     * Return an independent clone of this evaluation's detections.
+     */
     func imageDetections()  -> ImageDetections
     
+    /**
+     * Return an independent clone of this evaluation's location tags.
+     */
     func locationTags()  -> UniqueLocationTags
     
     /**
+     * Write one evaluation as pretty JSON, overwriting an existing file.
+     *
+     * Parent directories must already exist. This writes a single object, not
+     * the recording array expected by [`image_flow_evaluation_read_from_json`].
+     *
      * # Errors
-     * TODO
+     * Returns [`ImageFlowError::Serialization`] for JSON encoding or file-write
+     * failures.
      */
     func saveAsJson(path: String) async throws 
     
 }
+/**
+ * Location tags and depth-enriched object detections for a single image.
+ *
+ * Rust callers can access and mutate [`Self::location_tags`] and
+ * [`Self::image_detections`] directly. The accessor methods return clones.
+ * Use [`Self::save_as_json`] to write one evaluation.
+ */
 open class ImageFlowEvaluation: ImageFlowEvaluationProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -915,6 +984,9 @@ open class ImageFlowEvaluation: ImageFlowEvaluationProtocol, @unchecked Sendable
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_image_flow_fn_clone_imageflowevaluation(self.handle, $0) }
     }
+    /**
+     * Construct an evaluation from already-computed tags and detections.
+     */
 public convenience init(locationTags: UniqueLocationTags, imageDetections: ImageDetections) {
     let handle =
         try! rustCall() {
@@ -939,6 +1011,9 @@ public convenience init(locationTags: UniqueLocationTags, imageDetections: Image
     
 
     
+    /**
+     * Return an independent clone of this evaluation's detections.
+     */
 open func imageDetections() -> ImageDetections  {
     return try!  FfiConverterTypeImageDetections_lift(try! rustCall() {
         uniffiCallStatus in
@@ -948,6 +1023,9 @@ open func imageDetections() -> ImageDetections  {
 })
 }
     
+    /**
+     * Return an independent clone of this evaluation's location tags.
+     */
 open func locationTags() -> UniqueLocationTags  {
     return try!  FfiConverterTypeUniqueLocationTags_lift(try! rustCall() {
         uniffiCallStatus in
@@ -958,8 +1036,14 @@ open func locationTags() -> UniqueLocationTags  {
 }
     
     /**
+     * Write one evaluation as pretty JSON, overwriting an existing file.
+     *
+     * Parent directories must already exist. This writes a single object, not
+     * the recording array expected by [`image_flow_evaluation_read_from_json`].
+     *
      * # Errors
-     * TODO
+     * Returns [`ImageFlowError::Serialization`] for JSON encoding or file-write
+     * failures.
      */
 open func saveAsJson(path: String)async throws   {
     return
@@ -1027,15 +1111,36 @@ public func FfiConverterTypeImageFlowEvaluation_lower(_ value: ImageFlowEvaluati
 
 
 
+/**
+ * One evaluated recording frame with its relative timestamp and GPS coordinate.
+ *
+ * A JSON array of these objects is the input to
+ * [`image_flow_evaluation_read_from_json`].
+ */
 public protocol ImageFlowEvaluationForRecordingProtocol: AnyObject, Sendable {
     
+    /**
+     * Return an independent clone of the frame's evaluation.
+     */
     func evaluation()  -> ImageFlowEvaluation
     
+    /**
+     * Return the coordinate paired with this frame.
+     */
     func location()  -> Coordinate
     
+    /**
+     * Return the elapsed time from the start of the recording.
+     */
     func timeDiff()  -> TimeInterval
     
 }
+/**
+ * One evaluated recording frame with its relative timestamp and GPS coordinate.
+ *
+ * A JSON array of these objects is the input to
+ * [`image_flow_evaluation_read_from_json`].
+ */
 open class ImageFlowEvaluationForRecording: ImageFlowEvaluationForRecordingProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -1075,6 +1180,9 @@ open class ImageFlowEvaluationForRecording: ImageFlowEvaluationForRecordingProto
     public func uniffiCloneHandle() -> UInt64 {
         return try! rustCall { uniffi_image_flow_fn_clone_imageflowevaluationforrecording(self.handle, $0) }
     }
+    /**
+     * Pair an evaluation with its recording-relative time and coordinate.
+     */
 public convenience init(evaluations: ImageFlowEvaluation, timeDiff: TimeInterval, location: Coordinate) {
     let handle =
         try! rustCall() {
@@ -1100,6 +1208,9 @@ public convenience init(evaluations: ImageFlowEvaluation, timeDiff: TimeInterval
     
 
     
+    /**
+     * Return an independent clone of the frame's evaluation.
+     */
 open func evaluation() -> ImageFlowEvaluation  {
     return try!  FfiConverterTypeImageFlowEvaluation_lift(try! rustCall() {
         uniffiCallStatus in
@@ -1109,6 +1220,9 @@ open func evaluation() -> ImageFlowEvaluation  {
 })
 }
     
+    /**
+     * Return the coordinate paired with this frame.
+     */
 open func location() -> Coordinate  {
     return try!  FfiConverterTypeCoordinate_lift(try! rustCall() {
         uniffiCallStatus in
@@ -1118,6 +1232,9 @@ open func location() -> Coordinate  {
 })
 }
     
+    /**
+     * Return the elapsed time from the start of the recording.
+     */
 open func timeDiff() -> TimeInterval  {
     return try!  FfiConverterDuration.lift(try! rustCall() {
         uniffiCallStatus in
@@ -1177,21 +1294,37 @@ public func FfiConverterTypeImageFlowEvaluationForRecording_lower(_ value: Image
 
 
 
+/**
+ * Reusable object and depth models with independently locked inference sessions.
+ *
+ * Construction always loads both models. Inference runs on Tokio blocking
+ * workers; requests sharing this recognizer serialize access to each model.
+ */
 public protocol ImageRecognizerProtocol: AnyObject, Sendable {
     
     /**
+     * Return the loaded depth model's filesystem path as a string.
+     *
      * # Panics
-     * TODO
+     * Panics if the path contains non-UTF-8 bytes.
      */
     func depthDetectionModelPath()  -> String
     
     /**
+     * Return the loaded object model's filesystem path as a string.
+     *
      * # Panics
-     * TODO
+     * Panics if the path contains non-UTF-8 bytes.
      */
     func objectDetectionModelPath()  -> String
     
 }
+/**
+ * Reusable object and depth models with independently locked inference sessions.
+ *
+ * Construction always loads both models. Inference runs on Tokio blocking
+ * workers; requests sharing this recognizer serialize access to each model.
+ */
 open class ImageRecognizer: ImageRecognizerProtocol, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -1232,8 +1365,14 @@ open class ImageRecognizer: ImageRecognizerProtocol, @unchecked Sendable {
         return try! rustCall { uniffi_image_flow_fn_clone_imagerecognizer(self.handle, $0) }
     }
     /**
+     * Load both models of `model_variant` from an existing directory.
+     *
+     * Missing files are downloaded. The parameter `downlaod_path` retains its
+     * current API spelling. See [`Self::new_impl`] for filenames and behavior.
+     *
      * # Errors
-     * TODO
+     * Returns an error if the directory does not exist, downloads or file
+     * operations fail, or either model cannot be loaded.
      */
 public convenience init(modelVariant: ModelVariant, downlaodPath: String)async throws  {
     let handle =
@@ -1266,8 +1405,10 @@ public convenience init(modelVariant: ModelVariant, downlaodPath: String)async t
 
     
     /**
+     * Return the loaded depth model's filesystem path as a string.
+     *
      * # Panics
-     * TODO
+     * Panics if the path contains non-UTF-8 bytes.
      */
 open func depthDetectionModelPath() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -1279,8 +1420,10 @@ open func depthDetectionModelPath() -> String  {
 }
     
     /**
+     * Return the loaded object model's filesystem path as a string.
+     *
      * # Panics
-     * TODO
+     * Panics if the path contains non-UTF-8 bytes.
      */
 open func objectDetectionModelPath() -> String  {
     return try!  FfiConverterString.lift(try! rustCall() {
@@ -1339,15 +1482,47 @@ public func FfiConverterTypeImageRecognizer_lower(_ value: ImageRecognizer) -> U
 
 
 
+/**
+ * Custom map endpoints and HTTP Basic authentication credentials.
+ *
+ * Pass this at runtime to evaluation functions. Nominatim uses the supplied
+ * base URL; Overpass tries the custom endpoint first, then public fallbacks
+ * (with repeated custom candidates in the current retry list). Authentication
+ * is attached only to the first Overpass attempt.
+ */
 public struct AuthToHost: Equatable, Hashable {
+    /**
+     * Full Overpass interpreter URL, including the endpoint path.
+     */
     public var overpassUrl: String
+    /**
+     * Nominatim base URL without a trailing slash; `/reverse?...` is appended.
+     */
     public var nominatimUrl: String
+    /**
+     * Username for HTTP Basic authentication.
+     */
     public var user: String
+    /**
+     * Password for HTTP Basic authentication.
+     */
     public var passwd: String
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(overpassUrl: String, nominatimUrl: String, user: String, passwd: String) {
+    public init(
+        /**
+         * Full Overpass interpreter URL, including the endpoint path.
+         */overpassUrl: String, 
+        /**
+         * Nominatim base URL without a trailing slash; `/reverse?...` is appended.
+         */nominatimUrl: String, 
+        /**
+         * Username for HTTP Basic authentication.
+         */user: String, 
+        /**
+         * Password for HTTP Basic authentication.
+         */passwd: String) {
         self.overpassUrl = overpassUrl
         self.nominatimUrl = nominatimUrl
         self.user = user
@@ -1401,6 +1576,12 @@ public func FfiConverterTypeAuthToHost_lower(_ value: AuthToHost) -> RustBuffer 
 }
 
 
+/**
+ * Axis-aligned bounds in image pixels: `(x1, y1)` to `(x2, y2)`.
+ *
+ * Fields are private in Rust; Serde and `UniFFI` records expose their named values.
+ * Geometry methods clamp negative widths/heights to zero.
+ */
 public struct BoundingBox: Equatable, Hashable {
     public var x1: Float
     public var x2: Float
@@ -1463,13 +1644,31 @@ public func FfiConverterTypeBoundingBox_lower(_ value: BoundingBox) -> RustBuffe
 }
 
 
+/**
+ * Geographic latitude and longitude in decimal degrees.
+ *
+ * Values are stored as supplied; construction and deserialization do not
+ * validate coordinate ranges or reject non-finite values.
+ */
 public struct Coordinate: Equatable, Hashable {
+    /**
+     * Latitude in degrees, normally in `-90.0..=90.0`.
+     */
     public var lat: Double
+    /**
+     * Longitude in degrees, normally in `-180.0..=180.0`.
+     */
     public var lon: Double
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(lat: Double, lon: Double) {
+    public init(
+        /**
+         * Latitude in degrees, normally in `-90.0..=90.0`.
+         */lat: Double, 
+        /**
+         * Longitude in degrees, normally in `-180.0..=180.0`.
+         */lon: Double) {
         self.lat = lat
         self.lon = lon
     }
@@ -1517,15 +1716,46 @@ public func FfiConverterTypeCoordinate_lower(_ value: Coordinate) -> RustBuffer 
 }
 
 
+/**
+ * One object's label, pixel bounds, sampled depth, and confidence.
+ *
+ * Serde/`UniFFI` fields are `name`, `xyxy`, `distance`, and `confidence`.
+ */
 public struct Detection: Equatable, Hashable {
+    /**
+     * Detected object class.
+     */
     public var name: DetectionType
+    /**
+     * Bounding box in pixel coordinates, as `(x1, y1, x2, y2)`.
+     */
     public var xyxy: BoundingBox
+    /**
+     * Depth sampled at the floored box center (meters for the supported YOLO
+     * depth models), or the average of both distances for a merged cyclist.
+     */
     public var distance: Float
+    /**
+     * Model confidence score, averaged for a merged cyclist.
+     */
     public var confidence: Float
 
     // Default memberwise initializers are never public by default, so we
     // declare one manually.
-    public init(name: DetectionType, xyxy: BoundingBox, distance: Float, confidence: Float) {
+    public init(
+        /**
+         * Detected object class.
+         */name: DetectionType, 
+        /**
+         * Bounding box in pixel coordinates, as `(x1, y1, x2, y2)`.
+         */xyxy: BoundingBox, 
+        /**
+         * Depth sampled at the floored box center (meters for the supported YOLO
+         * depth models), or the average of both distances for a merged cyclist.
+         */distance: Float, 
+        /**
+         * Model confidence score, averaged for a merged cyclist.
+         */confidence: Float) {
         self.name = name
         self.xyxy = xyxy
         self.distance = distance
@@ -1579,6 +1809,12 @@ public func FfiConverterTypeDetection_lower(_ value: Detection) -> RustBuffer {
 }
 
 
+/**
+ * Collection of object detections, serialized as an object with a `detections` array.
+ *
+ * Supports read-only vector access through `Deref`, owned iteration, and
+ * filtering by [`DetectionType`].
+ */
 public struct ImageDetections: Equatable, Hashable {
     public var detections: [Detection]
 
@@ -1629,6 +1865,11 @@ public func FfiConverterTypeImageDetections_lower(_ value: ImageDetections) -> R
 }
 
 
+/**
+ * Original image dimensions, serialized as `height` and `width`.
+ *
+ * Fields are private in Rust and exposed as record fields in `UniFFI` bindings.
+ */
 public struct ImageDim: Equatable, Hashable {
     public var height: UInt32
     public var width: UInt32
@@ -1683,6 +1924,23 @@ public func FfiConverterTypeImageDim_lower(_ value: ImageDim) -> RustBuffer {
 }
 
 
+/**
+ * Unordered set of context tags with implication and indoor/outdoor insertion rules.
+ *
+ * Insertion and `Extend` expand [`LocationTag::implied_additional_categories`]
+ * and remove `Inside` whenever `Outside` is present. Iteration and serialized
+ * array order are unspecified. Serde stores `{"categories": [...]}` and does
+ * not normalize tags on deserialization. Removal does not undo implications.
+ *
+ * ```
+ * use image_flow::location::tag::{LocationTag, UniqueLocationTags};
+ *
+ * let mut tags = UniqueLocationTags::new_singular(LocationTag::Parking);
+ * assert!(tags.contains(LocationTag::Street));
+ * tags.remove(&LocationTag::Parking);
+ * assert!(tags.contains(LocationTag::Street));
+ * ```
+ */
 public struct UniqueLocationTags: Equatable, Hashable {
     public var categories: Set<LocationTag>
 
@@ -1733,25 +1991,79 @@ public func FfiConverterTypeUniqueLocationTags_lower(_ value: UniqueLocationTags
 }
 
 
+/**
+ * Recognized object classes plus a catch-all for unmapped model labels.
+ */
 
 public enum DetectionType: Equatable, Hashable {
     
+    /**
+     * Bench.
+     */
     case bench
+    /**
+     * Bicycle without a merged rider.
+     */
     case bicycle
+    /**
+     * Chair.
+     */
     case chair
+    /**
+     * Cup.
+     */
     case cup
+    /**
+     * Dining table.
+     */
     case diningTable
+    /**
+     * Handbag.
+     */
     case handbag
+    /**
+     * Laptop computer.
+     */
     case laptop
+    /**
+     * Person without a merged bicycle.
+     */
     case person
+    /**
+     * Traffic light.
+     */
     case trafficLight
+    /**
+     * Television.
+     */
     case tv
+    /**
+     * Computer keyboard.
+     */
     case keyboard
+    /**
+     * A person/bicycle pair combined during postprocessing.
+     */
     case cyclist
+    /**
+     * Car.
+     */
     case car
+    /**
+     * Truck.
+     */
     case truck
+    /**
+     * Motorcycle.
+     */
     case motorcycle
+    /**
+     * Bus.
+     */
     case bus
+    /**
+     * An unmapped model label, normalized to lowercase during inference conversion.
+     */
     case unknown(String
     )
 
@@ -1907,14 +2219,35 @@ public func FfiConverterTypeDetectionType_lower(_ value: DetectionType) -> RustB
 
 
 
+/**
+ * Global log filter used by [`enable_tracing`]; defaults to no events.
+ */
 
 public enum FilterLevel: Equatable, Hashable {
     
+    /**
+     * Disable all events.
+     */
     case off
+    /**
+     * Enable warnings and errors.
+     */
     case warn
+    /**
+     * Enable informational events, warnings, and errors.
+     */
     case info
+    /**
+     * Enable debug events and all higher-severity events.
+     */
     case debug
+    /**
+     * Enable all events.
+     */
     case trace
+    /**
+     * Enable errors only.
+     */
     case error
 
 
@@ -2001,17 +2334,35 @@ public func FfiConverterTypeFilterLevel_lower(_ value: FilterLevel) -> RustBuffe
 
 
 
+/**
+ * Error categories exposed by `UniFFI`-facing constructors and functions.
+ *
+ * Messages include the originating Rust error's display text. Unlike [`Error`],
+ * this representation does not retain the source-error chain.
+ */
 public 
 enum ImageFlowError: Swift.Error, Equatable, Hashable, Foundation.LocalizedError {
 
     
     
+    /**
+     * HTTP transport, status, or map/model request failure.
+     */
     case Request(message: String)
     
+    /**
+     * JSON/CSV encoding, decoding, or persistence-file access failure.
+     */
     case Serialization(message: String)
     
+    /**
+     * Filesystem, missing-input, or worker-task failure.
+     */
     case Io(message: String)
     
+    /**
+     * Image decoding, model loading, prediction, or missing-depth failure.
+     */
     case Image(message: String)
     
 
@@ -2101,21 +2452,46 @@ public func FfiConverterTypeImageFlowError_lower(_ value: ImageFlowError) -> Rus
 
 
 /**
- * All potential geographic categories supported.
- *
- * <https://github.com/Master-Thesis-Feedback-for-VI/image-flow/issues/2>
+ * Supported geographic/context labels, ordered by declaration for sorting.
  */
 
 public enum LocationTag: Equatable, Hashable {
     
+    /**
+     * Railway context.
+     */
     case railway
+    /**
+     * Parking context; implies [`Self::Street`].
+     */
     case parking
+    /**
+     * Street context; does not itself imply [`Self::Outside`].
+     */
     case street
+    /**
+     * Pedestrian route or area.
+     */
     case pedestrian
+    /**
+     * Intersection context; implies [`Self::Outside`].
+     */
     case intersection
+    /**
+     * Forest or foliage-like image context; implies [`Self::Outside`].
+     */
     case forest
+    /**
+     * Outdoor evidence; removes [`Self::Inside`] on insertion.
+     */
     case outside
+    /**
+     * Indoor evidence, retained only while [`Self::Outside`] is absent.
+     */
     case inside
+    /**
+     * Elevator context; does not itself imply [`Self::Inside`].
+     */
     case elevator
 
 
@@ -2220,13 +2596,42 @@ public func FfiConverterTypeLocationTag_lower(_ value: LocationTag) -> RustBuffe
 
 
 
+/**
+ * Model size and the corresponding filenames loaded by [`ImageRecognizer`].
+ *
+ * | Variant | Object model | Depth model |
+ * | --- | --- | --- |
+ * | `Nano` | `yolo26n.onnx` | `yolo26n-depth.onnx` |
+ * | `Small` | `yolo26s.onnx` | `yolo26s-depth.onnx` |
+ * | `Medium` | `yolo26m.onnx` | `yolo26m-depth.onnx` |
+ * | `Large` | `yolo26l.onnx` | `yolo26l-depth.onnx` |
+ * | `XLarge` | `yolo26x.onnx` | `yolo26x-depth.onnx` |
+ *
+ * Missing assets are requested from the configured release; availability is
+ * checked only when a download is attempted.
+ */
 
 public enum ModelVariant: Equatable, Hashable {
     
+    /**
+     * Nano model pair.
+     */
     case nano
+    /**
+     * Small model pair.
+     */
     case small
+    /**
+     * Medium model pair, used by [`ImageRecognizer::default`].
+     */
     case medium
+    /**
+     * Large model pair.
+     */
     case large
+    /**
+     * Extra-large model pair.
+     */
     case xLarge
 
 
@@ -2524,6 +2929,14 @@ fileprivate func uniffiFutureContinuationCallback(handle: UInt64, pollResult: In
         print("uniffiFutureContinuationCallback invalid handle")
     }
 }
+/**
+ * Try to install a process-wide tracing subscriber at the requested level.
+ *
+ * `None` defaults to [`FilterLevel::Off`]. Returns `true` after a successful
+ * installation by this library, including subsequent calls. Returns `false`
+ * if initialization fails, for example because the application already installed
+ * a subscriber. Later calls do not change an installed subscriber's level.
+ */
 public func enableTracing(rustLog: FilterLevel?) -> Bool  {
     return try!  FfiConverterBool.lift(try! rustCall() {
         uniffiCallStatus in
@@ -2533,8 +2946,25 @@ public func enableTracing(rustLog: FilterLevel?) -> Bool  {
 })
 }
 /**
+ * Detect objects with depth estimates and classify the image's geographic context.
+ *
+ * `amount` is the number of dominant-color clusters (use a small positive
+ * value); it is not validated. `confidence_limit` is clamped to `0.0..=1.0`
+ * before filtering. Detections at or above the clamped threshold are retained.
+ * `auth` configures map services; `None` selects defaults. Reuse
+ * `image_recognizer` across images.
+ *
+ * Map lookup errors are logged and can produce partial tags without failing the
+ * evaluation. See [`image_flow_evaluation_impl`] for the Rust borrowing API.
+ *
  * # Errors
- * TODO
+ * Returns an error for missing/unreadable images, inference failures,
+ * dominant-color extraction failures, or failed worker tasks. An unknown
+ * debug-build Nominatim classification panics in the spawned context task and
+ * is returned here as an I/O error.
+ *
+ * # Panics
+ * Inherits inference assertions from [`ImageRecognizer::predict_objects`].
  */
 public func imageFlowEvaluation(location: Coordinate, auth: AuthToHost?, imgPath: String, imageRecognizer: ImageRecognizer, amount: UInt32, confidenceLimit: Float)async throws  -> ImageFlowEvaluation  {
     return
@@ -2551,8 +2981,14 @@ public func imageFlowEvaluation(location: Coordinate, auth: AuthToHost?, imgPath
         )
 }
 /**
+ * Read a JSON array of recording evaluations, preserving array order.
+ *
+ * This expects [`ImageFlowEvaluationForRecording`] objects, rather than the
+ * single evaluation written by [`ImageFlowEvaluation::save_as_json`].
+ *
  * # Errors
- * TODO
+ * Returns [`ImageFlowError::Serialization`] if the file cannot be read or its
+ * JSON does not match the recording-array schema.
  */
 public func imageFlowEvaluationReadFromJson(path: String)async throws  -> [ImageFlowEvaluationForRecording]  {
     return
@@ -2569,8 +3005,14 @@ public func imageFlowEvaluationReadFromJson(path: String)async throws  -> [Image
         )
 }
 /**
+ * Estimate per-pixel depth using the recognizer's depth model.
+ *
  * # Errors
- * TODO
+ * Returns an error for a missing image, inference/task failures, or model output
+ * without depth data.
+ *
+ * # Panics
+ * Panics if the inference backend does not return exactly one result.
  */
 public func recognizeDepthInImage(path: String, imageRecognizer: ImageRecognizer)async throws  -> DepthMap  {
     return
@@ -2587,8 +3029,18 @@ public func recognizeDepthInImage(path: String, imageRecognizer: ImageRecognizer
         )
 }
 /**
+ * Classify a coordinate and image colors without loading inference models.
+ *
+ * `amount` is the number of dominant-color clusters; use a small positive value.
+ * This does not use object detections (including the traffic-light heuristic).
+ * Map failures are logged and treated as missing evidence.
+ *
  * # Errors
- * TODO
+ * Returns an error if the image is missing, cannot be decoded, or color
+ * extraction fails.
+ *
+ * # Panics
+ * Unknown Nominatim classifications can panic in debug builds.
  */
 public func recognizeLocationTags(location: Coordinate, auth: AuthToHost?, imgPath: String, amount: UInt32)async throws  -> UniqueLocationTags  {
     return
@@ -2605,8 +3057,18 @@ public func recognizeLocationTags(location: Coordinate, auth: AuthToHost?, imgPa
         )
 }
 /**
+ * Detect objects and attach depth sampled at each bounding-box center.
+ *
+ * Runs both object and depth inference. `confidence_limit` is clamped to
+ * `0.0..=1.0` before filtering. Detections below the clamped threshold are
+ * discarded before cyclist merging and duplicate removal.
+ *
  * # Errors
- * TODO
+ * Returns an error if the image is missing, either model cannot predict, or a
+ * worker task fails.
+ *
+ * # Panics
+ * Inherits inference assertions from [`ImageRecognizer::predict_objects`].
  */
 public func recognizeObjectsInImage(path: String, imageRecognizer: ImageRecognizer, confidenceLimit: Float)async throws  -> ImageDetections  {
     return
@@ -2622,6 +3084,9 @@ public func recognizeObjectsInImage(path: String, imageRecognizer: ImageRecogniz
             errorHandler: FfiConverterTypeImageFlowError_lift
         )
 }
+/**
+ * Return a copy sorted in enum declaration order, preserving duplicate entries.
+ */
 public func sortLocationTags(categories: [LocationTag]) -> [LocationTag]  {
     return try!  FfiConverterSequenceTypeLocationTag.lift(try! rustCall() {
         uniffiCallStatus in
@@ -2646,67 +3111,67 @@ private let initializationResult: InitializationResult = {
     if bindings_contract_version != scaffolding_contract_version {
         return InitializationResult.contractVersionMismatch
     }
-    if (uniffi_image_flow_checksum_func_enable_tracing() != 62385) {
+    if (uniffi_image_flow_checksum_func_enable_tracing() != 12427) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_func_image_flow_evaluation() != 56024) {
+    if (uniffi_image_flow_checksum_func_image_flow_evaluation() != 28241) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_func_image_flow_evaluation_read_from_json() != 20888) {
+    if (uniffi_image_flow_checksum_func_image_flow_evaluation_read_from_json() != 27634) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_func_recognize_depth_in_image() != 11959) {
+    if (uniffi_image_flow_checksum_func_recognize_depth_in_image() != 42490) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_func_recognize_location_tags() != 53088) {
+    if (uniffi_image_flow_checksum_func_recognize_location_tags() != 26919) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_func_recognize_objects_in_image() != 58719) {
+    if (uniffi_image_flow_checksum_func_recognize_objects_in_image() != 5641) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_func_sort_location_tags() != 16255) {
+    if (uniffi_image_flow_checksum_func_sort_location_tags() != 13109) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_imageflowevaluation_image_detections() != 12330) {
+    if (uniffi_image_flow_checksum_method_imageflowevaluation_image_detections() != 6108) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_imageflowevaluation_location_tags() != 15413) {
+    if (uniffi_image_flow_checksum_method_imageflowevaluation_location_tags() != 310) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_imageflowevaluation_save_as_json() != 57397) {
+    if (uniffi_image_flow_checksum_method_imageflowevaluation_save_as_json() != 24126) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_imageflowevaluationforrecording_evaluation() != 19801) {
+    if (uniffi_image_flow_checksum_method_imageflowevaluationforrecording_evaluation() != 43332) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_imageflowevaluationforrecording_location() != 15279) {
+    if (uniffi_image_flow_checksum_method_imageflowevaluationforrecording_location() != 56342) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_imageflowevaluationforrecording_time_diff() != 30353) {
+    if (uniffi_image_flow_checksum_method_imageflowevaluationforrecording_time_diff() != 44250) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_imagerecognizer_depth_detection_model_path() != 63575) {
+    if (uniffi_image_flow_checksum_method_imagerecognizer_depth_detection_model_path() != 2523) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_imagerecognizer_object_detection_model_path() != 39044) {
+    if (uniffi_image_flow_checksum_method_imagerecognizer_object_detection_model_path() != 54734) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_depthmap_depth_at() != 50422) {
+    if (uniffi_image_flow_checksum_method_depthmap_depth_at() != 14178) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_method_depthmap_shape() != 55359) {
+    if (uniffi_image_flow_checksum_method_depthmap_shape() != 32920) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_constructor_imageflowevaluation_new() != 50546) {
+    if (uniffi_image_flow_checksum_constructor_imageflowevaluation_new() != 29046) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_constructor_imageflowevaluationforrecording_new() != 5354) {
+    if (uniffi_image_flow_checksum_constructor_imageflowevaluationforrecording_new() != 48365) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_constructor_framepath_new() != 29437) {
+    if (uniffi_image_flow_checksum_constructor_framepath_new() != 10880) {
         return InitializationResult.apiChecksumMismatch
     }
-    if (uniffi_image_flow_checksum_constructor_imagerecognizer_new() != 23926) {
+    if (uniffi_image_flow_checksum_constructor_imagerecognizer_new() != 45728) {
         return InitializationResult.apiChecksumMismatch
     }
 
